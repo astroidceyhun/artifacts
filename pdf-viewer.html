@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Viewer - Clip Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif;
+            background: #f5f5f7;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .toolbar {
+            background: rgba(246, 246, 246, 0.8);
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            position: relative;
+        }
+
+        .toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1;
+        }
+
+        .toolbar-center {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .toolbar-right {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            flex: 1;
+        }
+
+        .app-title {
+            font-size: 15px;
+            font-weight: 500;
+            color: #1d1d1f;
+            letter-spacing: -0.2px;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .divider {
+            width: 0.5px;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.15);
+            margin: 0 6px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.8);
+            border: 0.5px solid rgba(0, 0, 0, 0.1);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 400;
+            color: #1d1d1f;
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.95);
+            border-color: rgba(0, 0, 0, 0.15);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: scale(0.97);
+            background: rgba(235, 235, 237, 0.9);
+        }
+
+        .btn.active {
+            background: rgba(235, 235, 237, 0.9);
+            border-color: rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-clip {
+            background: linear-gradient(180deg, #007AFF 0%, #0051D5 100%);
+            border: none;
+            color: white;
+            font-weight: 600;
+            box-shadow: 0 2px 12px rgba(0, 122, 255, 0.35);
+            padding: 10px 24px;
+            font-size: 15px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-clip:hover:not(.active) {
+            background: linear-gradient(180deg, #0062CC 0%, #0040A8 100%);
+            box-shadow: 0 4px 16px rgba(0, 122, 255, 0.45);
+            transform: translateY(-1px);
+        }
+
+        .btn-clip:active:not(.active) {
+            background: linear-gradient(180deg, #0051D5 0%, #003D9E 100%);
+            transform: scale(0.97);
+        }
+
+        .btn-clip.active {
+            background: linear-gradient(180deg, #FF9500 0%, #FF6B00 100%);
+            box-shadow: 0 0 0 3px rgba(255, 149, 0, 0.2), 0 4px 16px rgba(255, 149, 0, 0.4);
+            transform: scale(1.02);
+        }
+
+        .btn-clip.active:hover {
+            background: linear-gradient(180deg, #FF8C00 0%, #FF5500 100%);
+            box-shadow: 0 0 0 3px rgba(255, 149, 0, 0.25), 0 6px 20px rgba(255, 149, 0, 0.5);
+        }
+
+        .file-input-wrapper {
+            position: relative;
+        }
+
+        #fileInput {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .page-info {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #6e6e73;
+            font-size: 13px;
+        }
+
+        #pageNum {
+            width: 50px;
+            text-align: center;
+            border: 0.5px solid rgba(0, 0, 0, 0.1);
+            border-radius: 5px;
+            padding: 4px 8px;
+            background: rgba(255, 255, 255, 0.8);
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+            font-size: 13px;
+            color: #1d1d1f;
+        }
+
+        #pageNum:focus {
+            outline: none;
+            border-color: #007AFF;
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+        }
+
+        .zoom-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #zoomLevel {
+            min-width: 50px;
+            text-align: center;
+            color: #6e6e73;
+            font-size: 13px;
+            font-weight: 400;
+        }
+
+        .viewer-container {
+            flex: 1;
+            overflow: auto;
+            background: #f5f5f7;
+            position: relative;
+        }
+
+        .viewers-wrapper {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .viewer-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .viewer-divider {
+            width: 1px;
+            background: rgba(0, 0, 0, 0.1);
+        }
+
+        .viewer-toolbar {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(10px) saturate(150%);
+            -webkit-backdrop-filter: blur(10px) saturate(150%);
+            border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .viewer-toolbar-right {
+            justify-content: flex-end;
+        }
+
+        .btn-sm {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+
+        .zoom-display {
+            min-width: 45px;
+            text-align: center;
+            color: #6e6e73;
+            font-size: 12px;
+            font-weight: 400;
+        }
+
+        .viewer-container::-webkit-scrollbar {
+            width: 12px;
+            height: 12px;
+        }
+
+        .viewer-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .viewer-container::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            border: 3px solid #f5f5f7;
+        }
+
+        .viewer-container::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .pdf-canvas-wrapper {
+            display: inline-block;
+            margin: 20px auto;
+            position: relative;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+            border-radius: 8px;
+            overflow: visible;
+        }
+
+        .canvas-container {
+            text-align: center;
+        }
+
+        #pdfCanvas {
+            background: white;
+            cursor: default;
+            border-radius: 8px;
+            display: block;
+        }
+
+        #pdfCanvas.clip-mode {
+            cursor: crosshair;
+        }
+
+        .pdf-page-canvas {
+            background: white;
+            cursor: default;
+            border-radius: 8px;
+            display: block;
+        }
+
+        .pdf-page-canvas.clip-mode {
+            cursor: crosshair;
+        }
+
+        .canvas-container {
+            text-align: center;
+            padding: 20px;
+        }
+
+        .selection-box {
+            position: absolute;
+            border: 2px solid #007AFF;
+            background: rgba(0, 122, 255, 0.1);
+            pointer-events: none;
+            border-radius: 4px;
+        }
+
+        .clipped-image {
+            position: fixed;
+            pointer-events: none;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.15);
+            border: 2px solid rgba(0, 122, 255, 0.8);
+            z-index: 999999;
+            cursor: move;
+            border-radius: 6px;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        .no-pdf {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #86868b;
+            gap: 16px;
+        }
+
+        .no-pdf-icon {
+            font-size: 72px;
+            opacity: 0.4;
+        }
+
+        .no-pdf-text {
+            font-size: 17px;
+            font-weight: 400;
+        }
+
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <div class="file-input-wrapper">
+                    <button class="btn" onclick="document.getElementById('fileInput1').click()">
+                        📄 Sol PDF
+                    </button>
+                    <input type="file" id="fileInput1" accept=".pdf" style="display: none;">
+                </div>
+                <div class="file-input-wrapper">
+                    <button class="btn" onclick="document.getElementById('fileInput2').click()">
+                        📄 Sağ PDF
+                    </button>
+                    <input type="file" id="fileInput2" accept=".pdf" style="display: none;">
+                </div>
+            </div>
+
+            <div class="toolbar-center">
+                <button class="btn btn-clip" id="clipMode">
+                    ✂️ Clip&Bear
+                </button>
+            </div>
+
+            <div class="toolbar-right">
+                <div class="app-title">PDF Viewer</div>
+            </div>
+        </div>
+
+        <div class="viewers-wrapper">
+            <div class="viewer-panel" id="viewer1">
+                <div class="viewer-toolbar">
+                    <div class="toolbar-group">
+                        <button class="btn btn-sm" id="prevPage1" disabled>◀</button>
+                        <div class="page-info">
+                            <input type="number" id="pageNum1" value="1" min="1" disabled>
+                            <span id="pageCount1">/ 0</span>
+                        </div>
+                        <button class="btn btn-sm" id="nextPage1" disabled>▶</button>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="toolbar-group">
+                        <button class="btn btn-sm" id="zoomOut1" disabled>−</button>
+                        <span id="zoomLevel1" class="zoom-display">100%</span>
+                        <button class="btn btn-sm" id="zoomIn1" disabled>+</button>
+                        <button class="btn btn-sm" id="fitWidth1" disabled>Sığdır</button>
+                    </div>
+                </div>
+                <div class="viewer-container" id="viewerContainer1">
+                    <div class="no-pdf">
+                        <div class="no-pdf-icon">📄</div>
+                        <div class="no-pdf-text">Sol PDF</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="viewer-divider"></div>
+
+            <div class="viewer-panel" id="viewer2">
+                <div class="viewer-toolbar viewer-toolbar-right">
+                    <div class="toolbar-group">
+                        <button class="btn btn-sm" id="zoomOut2" disabled>−</button>
+                        <span id="zoomLevel2" class="zoom-display">100%</span>
+                        <button class="btn btn-sm" id="zoomIn2" disabled>+</button>
+                        <button class="btn btn-sm" id="fitWidth2" disabled>Sığdır</button>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="toolbar-group">
+                        <button class="btn btn-sm" id="prevPage2" disabled>◀</button>
+                        <div class="page-info">
+                            <input type="number" id="pageNum2" value="1" min="1" disabled>
+                            <span id="pageCount2">/ 0</span>
+                        </div>
+                        <button class="btn btn-sm" id="nextPage2" disabled>▶</button>
+                    </div>
+                </div>
+                <div class="viewer-container" id="viewerContainer2">
+                    <div class="no-pdf">
+                        <div class="no-pdf-icon">📄</div>
+                        <div class="no-pdf-text">Sağ PDF</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Viewer state for both panels
+        const viewers = {
+            1: {
+                pdfDoc: null,
+                scale: 1.5,
+                container: null,
+                pageCanvases: []
+            },
+            2: {
+                pdfDoc: null,
+                scale: 1.5,
+                container: null,
+                pageCanvases: []
+            }
+        };
+
+        let isClipMode = false;
+        let isDrawing = false;
+        let startX, startY, endX, endY;
+        let selectionBox = null;
+        let clippedImage = null;
+        let activeViewer = null;
+        let activeCanvas = null;
+
+        // Initialize canvas container for continuous pages
+        function initCanvas(viewerId) {
+            const container = document.getElementById(`viewerContainer${viewerId}`);
+            container.innerHTML = '<div class="canvas-container" id="canvasContainer' + viewerId + '"></div>';
+            viewers[viewerId].container = document.getElementById(`canvasContainer${viewerId}`);
+        }
+
+        // File input handlers
+        document.getElementById('fileInput1').addEventListener('change', function(e) {
+            loadPDFFile(e.target.files[0], 1);
+        });
+
+        document.getElementById('fileInput2').addEventListener('change', function(e) {
+            loadPDFFile(e.target.files[0], 2);
+        });
+
+        function loadPDFFile(file, viewerId) {
+            if (file && file.type === 'application/pdf') {
+                const fileReader = new FileReader();
+                fileReader.onload = function() {
+                    const typedarray = new Uint8Array(this.result);
+                    loadPDF(typedarray, viewerId);
+                };
+                fileReader.readAsArrayBuffer(file);
+            }
+        }
+
+        // Load PDF
+        function loadPDF(data, viewerId) {
+            pdfjsLib.getDocument(data).promise.then(function(pdf) {
+                viewers[viewerId].pdfDoc = pdf;
+                document.getElementById(`pageCount${viewerId}`).textContent = '/ ' + pdf.numPages;
+                document.getElementById(`pageNum${viewerId}`).max = pdf.numPages;
+                
+                enableControls(viewerId);
+                initCanvas(viewerId);
+                renderAllPages(viewerId);
+                updatePageIndicator(viewerId);
+            });
+        }
+
+        // Enable controls
+        function enableControls(viewerId) {
+            document.getElementById(`prevPage${viewerId}`).disabled = false;
+            document.getElementById(`nextPage${viewerId}`).disabled = false;
+            document.getElementById(`pageNum${viewerId}`).disabled = false;
+            document.getElementById(`zoomIn${viewerId}`).disabled = false;
+            document.getElementById(`zoomOut${viewerId}`).disabled = false;
+            document.getElementById(`fitWidth${viewerId}`).disabled = false;
+        }
+
+        // Render all pages continuously
+        async function renderAllPages(viewerId) {
+            const viewer = viewers[viewerId];
+            const container = viewer.container;
+            container.innerHTML = '';
+            viewer.pageCanvases = [];
+
+            for (let pageNum = 1; pageNum <= viewer.pdfDoc.numPages; pageNum++) {
+                const page = await viewer.pdfDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: viewer.scale });
+                
+                const wrapper = document.createElement('div');
+                wrapper.className = 'pdf-canvas-wrapper';
+                wrapper.style.marginBottom = '20px';
+                
+                const canvas = document.createElement('canvas');
+                canvas.className = 'pdf-page-canvas';
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                canvas.dataset.pageNum = pageNum;
+                canvas.dataset.viewerId = viewerId;
+                
+                if (isClipMode) {
+                    canvas.classList.add('clip-mode');
+                }
+                
+                const ctx = canvas.getContext('2d');
+                
+                await page.render({
+                    canvasContext: ctx,
+                    viewport: viewport
+                }).promise;
+                
+                wrapper.appendChild(canvas);
+                container.appendChild(wrapper);
+                viewer.pageCanvases.push({ canvas, wrapper, pageNum });
+                
+                setupCanvasEvents(canvas, viewerId);
+            }
+        }
+
+        // Update page indicator based on scroll position
+        function updatePageIndicator(viewerId) {
+            const viewerContainer = document.getElementById(`viewerContainer${viewerId}`);
+            const canvases = viewers[viewerId].pageCanvases;
+            
+            viewerContainer.addEventListener('scroll', () => {
+                const scrollTop = viewerContainer.scrollTop;
+                const containerTop = viewerContainer.getBoundingClientRect().top;
+                
+                let currentPage = 1;
+                for (let i = 0; i < canvases.length; i++) {
+                    const canvasRect = canvases[i].wrapper.getBoundingClientRect();
+                    const relativeTop = canvasRect.top - containerTop + scrollTop;
+                    
+                    if (relativeTop <= scrollTop + 100) {
+                        currentPage = canvases[i].pageNum;
+                    } else {
+                        break;
+                    }
+                }
+                
+                document.getElementById(`pageNum${viewerId}`).value = currentPage;
+            });
+        }
+
+        // Setup navigation for both viewers
+        [1, 2].forEach(viewerId => {
+            // Previous page
+            document.getElementById(`prevPage${viewerId}`).addEventListener('click', function() {
+                const currentPage = parseInt(document.getElementById(`pageNum${viewerId}`).value);
+                if (currentPage <= 1) return;
+                scrollToPage(viewerId, currentPage - 1);
+            });
+
+            // Next page
+            document.getElementById(`nextPage${viewerId}`).addEventListener('click', function() {
+                const currentPage = parseInt(document.getElementById(`pageNum${viewerId}`).value);
+                if (currentPage >= viewers[viewerId].pdfDoc.numPages) return;
+                scrollToPage(viewerId, currentPage + 1);
+            });
+
+            // Page number input
+            document.getElementById(`pageNum${viewerId}`).addEventListener('change', function() {
+                let num = parseInt(this.value);
+                if (num < 1) num = 1;
+                if (num > viewers[viewerId].pdfDoc.numPages) num = viewers[viewerId].pdfDoc.numPages;
+                this.value = num;
+                scrollToPage(viewerId, num);
+            });
+
+            // Zoom controls
+            document.getElementById(`zoomIn${viewerId}`).addEventListener('click', function() {
+                viewers[viewerId].scale += 0.25;
+                document.getElementById(`zoomLevel${viewerId}`).textContent = Math.round(viewers[viewerId].scale * 100) + '%';
+                renderAllPages(viewerId);
+            });
+
+            document.getElementById(`zoomOut${viewerId}`).addEventListener('click', function() {
+                if (viewers[viewerId].scale > 0.5) {
+                    viewers[viewerId].scale -= 0.25;
+                    document.getElementById(`zoomLevel${viewerId}`).textContent = Math.round(viewers[viewerId].scale * 100) + '%';
+                    renderAllPages(viewerId);
+                }
+            });
+
+            document.getElementById(`fitWidth${viewerId}`).addEventListener('click', async function() {
+                const container = document.getElementById(`viewerContainer${viewerId}`);
+                const containerWidth = container.clientWidth - 40;
+                const page = await viewers[viewerId].pdfDoc.getPage(1);
+                const viewport = page.getViewport({ scale: 1 });
+                viewers[viewerId].scale = containerWidth / viewport.width;
+                document.getElementById(`zoomLevel${viewerId}`).textContent = Math.round(viewers[viewerId].scale * 100) + '%';
+                renderAllPages(viewerId);
+            });
+        });
+
+        // Scroll to specific page
+        function scrollToPage(viewerId, pageNum) {
+            const canvases = viewers[viewerId].pageCanvases;
+            const targetCanvas = canvases.find(c => c.pageNum === pageNum);
+            if (targetCanvas) {
+                targetCanvas.wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        // Clip mode
+        document.getElementById('clipMode').addEventListener('click', function() {
+            isClipMode = !isClipMode;
+            this.classList.toggle('active', isClipMode);
+            
+            // Update cursor for all canvases in both viewers
+            [1, 2].forEach(viewerId => {
+                const canvases = viewers[viewerId].pageCanvases;
+                canvases.forEach(item => {
+                    if (isClipMode) {
+                        item.canvas.classList.add('clip-mode');
+                    } else {
+                        item.canvas.classList.remove('clip-mode');
+                    }
+                });
+            });
+            
+            if (!isClipMode && clippedImage) {
+                document.body.removeChild(clippedImage);
+                clippedImage = null;
+            }
+        });
+
+        // Canvas events
+        function setupCanvasEvents(canvas, viewerId) {
+            canvas.addEventListener('mousedown', (e) => handleMouseDown(e, canvas, viewerId));
+            canvas.addEventListener('mousemove', (e) => handleMouseMove(e, canvas));
+            canvas.addEventListener('mouseup', (e) => handleMouseUp(e, canvas, viewerId));
+        }
+
+        function handleMouseDown(e, canvas, viewerId) {
+            if (!isClipMode) return;
+            
+            // Only handle left mouse button for clipping
+            if (e.button !== 0) return;
+            
+            // Single click - remove clipped image if exists, otherwise start drawing
+            if (clippedImage) {
+                document.body.removeChild(clippedImage);
+                clippedImage = null;
+                e.preventDefault();
+            } else {
+                isDrawing = true;
+                activeViewer = viewerId;
+                activeCanvas = canvas;
+                const rect = canvas.getBoundingClientRect();
+                startX = e.clientX - rect.left;
+                startY = e.clientY - rect.top;
+                
+                if (selectionBox) selectionBox.remove();
+                selectionBox = document.createElement('div');
+                selectionBox.className = 'selection-box';
+                canvas.parentElement.appendChild(selectionBox);
+                e.preventDefault();
+            }
+        }
+
+        function handleMouseMove(e, canvas) {
+            if (!isClipMode || !isDrawing || activeCanvas !== canvas) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            endX = e.clientX - rect.left;
+            endY = e.clientY - rect.top;
+            
+            const x = Math.min(startX, endX);
+            const y = Math.min(startY, endY);
+            const width = Math.abs(endX - startX);
+            const height = Math.abs(endY - startY);
+            
+            selectionBox.style.left = x + 'px';
+            selectionBox.style.top = y + 'px';
+            selectionBox.style.width = width + 'px';
+            selectionBox.style.height = height + 'px';
+            e.preventDefault();
+        }
+
+        function handleMouseUp(e, canvas, viewerId) {
+            if (!isClipMode || !isDrawing || activeCanvas !== canvas) return;
+            
+            isDrawing = false;
+            if (selectionBox) {
+                selectionBox.remove();
+                selectionBox = null;
+            }
+            
+            const x = Math.min(startX, endX);
+            const y = Math.min(startY, endY);
+            const width = Math.abs(endX - startX);
+            const height = Math.abs(endY - startY);
+            
+            if (width > 5 && height > 5) {
+                const ctx = canvas.getContext('2d');
+                const imageData = ctx.getImageData(x, y, width, height);
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = width;
+                tempCanvas.height = height;
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCtx.putImageData(imageData, 0, 0);
+                
+                clippedImage = document.createElement('img');
+                clippedImage.src = tempCanvas.toDataURL();
+                clippedImage.className = 'clipped-image';
+                clippedImage.style.left = (e.clientX - width / 2) + 'px';
+                clippedImage.style.top = (e.clientY - height / 2) + 'px';
+                
+                document.body.appendChild(clippedImage);
+            }
+            
+            activeViewer = null;
+            activeCanvas = null;
+            e.preventDefault();
+        }
+
+        // Global mouse movement - works across entire screen
+        document.addEventListener('mousemove', function(e) {
+            if (clippedImage && isClipMode) {
+                clippedImage.style.left = (e.clientX - clippedImage.width / 2) + 'px';
+                clippedImage.style.top = (e.clientY - clippedImage.height / 2) + 'px';
+            }
+        });
+
+        // Remove clipped image with Escape key or any click
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && clippedImage) {
+                document.body.removeChild(clippedImage);
+                clippedImage = null;
+            }
+        });
+
+        // Remove clipped image on any click when in clip mode
+        document.addEventListener('click', function(e) {
+            if (clippedImage && isClipMode) {
+                // Check if click is not on a canvas (to allow starting new selection)
+                if (!e.target.classList.contains('pdf-page-canvas')) {
+                    document.body.removeChild(clippedImage);
+                    clippedImage = null;
+                }
+            }
+        });
+    </script>
+</body>
+</html>
